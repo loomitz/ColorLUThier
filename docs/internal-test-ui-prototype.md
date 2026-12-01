@@ -29,6 +29,29 @@ python3.12 -m internal_test_ui_prototype --port 8765
 deterministic tests and local smoke checks. The server never binds a non-loopback
 address.
 
+## Compare a reference and a LUT
+
+In **LUT comparison**, select **Load red/blue example**. The original shows
+black, red, green and blue. The imported example Cube exchanges red and blue.
+Set **Mix (0–1)** to `0.5` and select **Update comparison**. The red and blue
+patches both become purple. Select **Bypass LUT** and update again to restore
+the original. To use your own inputs, open a supported PPM or PNG and load
+a Portable Cube under Actions, then update the comparison.
+
+Both images come from the same published engine preview. Each diagnostic PNG
+samples pixel centers by nearest neighbour up to 320 pixels on its longest
+edge and clips finite channel values to 0–1 for 8-bit presentation. The
+browser displays this provisional unmanaged comparison. The engine retains
+the original floating-point surfaces.
+
+The CI step **Verify LUT comparison pixels in Chrome** opens a local PPM and
+the red/blue permutation Cube through the regular forms. It checks a red
+patch in both browser-decoded previews at full, half and zero mix and with
+bypass. To repeat it with Chrome and Python 3.12 in a test environment,
+install `selenium==4.54.0` there and run
+`python -B tests/browser_lut_comparison.py`. The driver can be supplied via
+`CHROMEWEBDRIVER`, a directory containing the matching ChromeDriver binary.
+
 ## In-memory boundary
 
 One `PrototypeApplication` owns exactly one `InternalTestUiAdapter` and one
@@ -75,7 +98,8 @@ and the canonical artifact's exact metadata and bytes.
 
 Original and processed surfaces remain diagnostic presentations. The UI shows
 their identifiers, revision basis, dimensions, stride, encoding, pixel-byte
-count, and a bounded hexadecimal byte prefix. It performs no color conversion,
+count, and a bounded hexadecimal byte prefix. The comparison quantizes those
+surfaces for viewing. The UI performs no color-space conversion,
 color arithmetic, or image/LUT/domain parsing, evaluation, or serialization.
 Every surface remains visibly labeled `provisional-unmanaged` or `diagnostic
 visualization`.

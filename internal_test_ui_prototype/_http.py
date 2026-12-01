@@ -5,11 +5,14 @@
 
 from __future__ import annotations
 
+from base64 import b64encode
 from html import escape
 from http.server import BaseHTTPRequestHandler, HTTPServer
+import struct
 from urllib.parse import parse_qs
+import zlib
 
-from colorluthier_engine import JobState
+from colorluthier_engine import DerivedSurfaceSnapshot, JobState
 
 from ._application import PrototypeApplication
 from ._synthetic import synthetic_color_context_declaration
@@ -86,7 +89,7 @@ def create_server(
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header(
                 "Content-Security-Policy",
-                "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'",
+                "default-src 'none'; img-src data:; style-src 'unsafe-inline'; form-action 'self'",
             )
             self.end_headers()
             self.wfile.write(payload)
@@ -203,7 +206,19 @@ def render_page(application: PrototypeApplication) -> bytes:
         """
 
     surfaces = []
+    comparison = "<p>Open a reference image and a Portable Cube under Actions, or load the red/blue example.</p>"
+    if snapshot.reference is not None and transformation is not None:
+        comparison = "<p>Select Update comparison to view the current settings.</p>"
     if snapshot.preview is not None:
+        figures = "".join(
+            f'<figure><figcaption>{label}</figcaption>'
+            f'<img alt="{label} preview" src="data:image/png;base64,{_thumbnail_png(surface)}"></figure>'
+            for label, surface in (
+                ("Original", snapshot.preview.original),
+                ("With LUT", snapshot.preview.processed),
+            )
+        )
+        comparison = f'<div class="comparison-pair">{figures}</div>'
         surfaces.append(_surface_card("Preview original", snapshot.preview.original))
         surfaces.append(_surface_card("Preview processed", snapshot.preview.processed))
     if snapshot.full_resolution is not None:
@@ -243,6 +258,7 @@ def render_page(application: PrototypeApplication) -> bytes:
         " selected" if selected_interpolation == "tetrahedral" else ""
     )
     bypass_checked = " checked" if selected_bypass else ""
+    compare_disabled = " disabled" if snapshot.reference is None or transformation is None else ""
     synthetic_declaration = synthetic_color_context_declaration()
 
     html = f"""<!doctype html>
@@ -277,6 +293,12 @@ def render_page(application: PrototypeApplication) -> bytes:
     .notice {{ margin: 0 0 14px; padding: 10px; border: 1px solid #e4bd63; background: #40351d; }}
     .capability {{ border-color: #d96c6c; }} .blocked {{ color: #ff9999; font-weight: 700; }}
     .surface {{ border-left: 4px solid #b589e8; margin: 10px 0; padding-left: 10px; }}
+    .comparison-pair {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }}
+    .comparison-pair figure {{ margin: 0; }}
+    .comparison-pair img {{ display: block; width: 100%; height: clamp(120px, 30vw, 320px);
+      object-fit: contain; image-rendering: pixelated; background: #101115; }}
+    .comparison-pair figcaption {{ padding: 6px 0; }}
+    button:disabled {{ opacity: .55; cursor: default; }}
     .label {{ color: #e7b9ff; font-weight: 700; }} .empty {{ color: #7f8999; }}
     progress {{ width: 110px; }}
   </style>
@@ -288,6 +310,19 @@ def render_page(application: PrototypeApplication) -> bytes:
   </header>
   <main>
     {notice_html}
+    <section aria-labelledby="comparison-heading">
+      <h2 id="comparison-heading">LUT comparison</h2>
+      <p>Provisional unmanaged preview · 8-bit display, clipped to 0–1</p>
+      {comparison}
+      <form method="post" action="/action" data-testid="comparison-form">
+        <input type="hidden" name="action" value="compare">
+        <label>Mix (0–1) <input type="number" name="mix" min="0" max="1" step="any"
+          value="{selected_mix!r}" required></label>
+        <label><input type="checkbox" name="bypass"{bypass_checked}> Bypass LUT</label>
+        <button type="submit"{compare_disabled}>Update comparison</button>
+      </form>
+      {_simple_form("comparison-example", "Load red/blue example")}
+    </section>
     <section aria-labelledby="controls-heading">
       <h2 id="controls-heading">Actions</h2>
       {_simple_form("load-synthetic", "Load synthetic Reference + Cube")}
@@ -392,6 +427,35 @@ def _simple_form(action: str, label: str) -> str:
       <button type="submit">{escape(label)}</button>
     </form>
     """
+
+
+def _thumbnail_png(surface: DerivedSurfaceSnapshot) -> str:
+    """Pack a bounded diagnostic RGB8 thumbnail from the engine's finite RGB floats."""
+    longest = max(surface.width, surface.height)
+    edge = min(320, longest)
+    width = max(1, round(surface.width * edge / longest))
+    height = max(1, round(surface.height * edge / longest))
+    rgb = struct.Struct(">fff")
+    rows = bytearray()
+    for y in range(height):
+        row = ((2 * y + 1) * surface.height // (2 * height)) * surface.row_stride
+        rows.append(0)  # PNG scanline with no filter
+        for x in range(width):
+            column = (2 * x + 1) * surface.width // (2 * width)
+            channels = rgb.unpack_from(surface.pixels, row + column * rgb.size)
+            rows.extend(round(255 * max(0.0, min(1.0, value))) for value in channels)
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        content = kind + data
+        checksum = struct.pack(">I", zlib.crc32(content))
+        return struct.pack(">I", len(data)) + content + checksum
+
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    png = b"".join((
+        b"\x89PNG\r\n\x1a\n", chunk(b"IHDR", header),
+        chunk(b"IDAT", zlib.compress(rows)), chunk(b"IEND", b""),
+    ))
+    return b64encode(png).decode("ascii")
 
 
 def _job_form(action: str, label: str, job_id: int) -> str:

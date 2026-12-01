@@ -42,6 +42,12 @@ SYNTHETIC_IDENTITY_CUBE = (
     b"1 1 1\n"
 )
 
+SYNTHETIC_SWAP_CUBE = (
+    b"LUT_3D_SIZE 2\n"
+    b"0 0 0\n0 0 1\n0 1 0\n0 1 1\n"
+    b"1 0 0\n1 0 1\n1 1 0\n1 1 1\n"
+)
+
 
 def _content_identity(digit: str) -> ContentIdentity:
     return ContentIdentity(digit * 64)

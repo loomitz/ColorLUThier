@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import ast
+from base64 import b64decode
+import re
 import struct
 import threading
 import unittest
@@ -27,6 +29,7 @@ from internal_test_ui_prototype import (
     render_page,
     server_url,
 )
+from colorluthier_engine._image_source import StdlibImageSource
 from internal_test_ui_prototype._synthetic import (
     SYNTHETIC_IDENTITY_CUBE,
     SYNTHETIC_REFERENCE_PPM,
@@ -114,6 +117,52 @@ class CountingRenderApplication:
 
 
 class InternalTestUiPrototypeTest(unittest.TestCase):
+    def test_comparison_draws_original_swap_mix_and_bypass_from_one_preview(self) -> None:
+        application = PrototypeApplication()
+
+        def rendered_pixels():
+            images = re.findall(rb'src="data:image/png;base64,([^"]+)"', render_page(application))
+            return [
+                StdlibImageSource().decode(b64decode(image), ProvisionalImageFormat.PNG_RGB8).pixels_rgb8
+                for image in images
+            ]
+
+        original = bytes.fromhex("000000 ff0000 00ff00 0000ff")
+        swapped = bytes.fromhex("000000 0000ff 00ff00 ff0000")
+        mixed = bytes.fromhex("000000 800080 00ff00 800080")
+        self.assertEqual(rendered_pixels(), [])
+        application.dispatch_action("comparison-example", {})
+        self.assertEqual(rendered_pixels(), [original, swapped])
+        application.dispatch_action("compare", {"mix": "0.5"})
+        self.assertEqual(rendered_pixels(), [original, mixed])
+        application.dispatch_action("compare", {"mix": "0"})
+        self.assertEqual(rendered_pixels(), [original, original])
+        application.dispatch_action("compare", {"mix": "0.5", "bypass": "on"})
+        self.assertEqual(rendered_pixels(), [original, original])
+        before = application.current.snapshot.preview
+        application.dispatch_action("compare", {"mix": "2"})
+        self.assertIs(application.current.snapshot.preview, before)
+        self.assertIsNotNone(application.current.diagnostic)
+        self.assertEqual(rendered_pixels(), [original, original])
+
+    def test_cancelled_and_stale_preview_jobs_preserve_selected_comparison(self) -> None:
+        application = PrototypeApplication()
+        application.dispatch_action("comparison-example", {})
+        initial = application.current.snapshot.preview
+        application.dispatch_action("request-preview", {})
+        cancelled = application.current.submitted_job_id.value
+        application.dispatch_action("cancel-job", {"job-id": str(cancelled)})
+        self.assertEqual(job_by_id(application, cancelled).state, JobState.CANCELLED)
+        self.assertIs(application.current.snapshot.preview, initial)
+        application.dispatch_action("request-preview", {})
+        older = application.current.submitted_job_id.value
+        application.dispatch_action("compare", {"mix": "0.5"})
+        selected = application.current.snapshot.preview
+        self.assertNotEqual(selected.basis, initial.basis)
+        application.dispatch_action("run-job", {"job-id": str(older)})
+        self.assertEqual(job_by_id(application, older).state, JobState.STALE)
+        self.assertIs(application.current.snapshot.preview, selected)
+
     def test_every_reference_format_option_is_public_and_loads_rgba_png(self) -> None:
         option_parser = ReferenceFormatOptionParser()
         option_parser.feed(render_page(PrototypeApplication()).decode("utf-8"))

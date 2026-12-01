@@ -35,6 +35,7 @@ from ._executor import ManualExecutor
 from ._synthetic import (
     SYNTHETIC_IDENTITY_CUBE,
     SYNTHETIC_REFERENCE_PPM,
+    SYNTHETIC_SWAP_CUBE,
     synthetic_color_context_declaration,
 )
 
@@ -79,6 +80,23 @@ class PrototypeApplication:
             )
 
     def _dispatch_action(self, action: str, fields: Mapping[str, str]) -> None:
+        if action == "comparison-example":
+            self._open_synthetic_reference()
+            self._adapter.dispatch(
+                LoadPortableCubeIntent(SYNTHETIC_SWAP_CUBE, Interpolation.TRILINEAR)
+            )
+            self._run_comparison()
+            return
+        if action == "compare":
+            update = self._adapter.dispatch(
+                ConfigureTransformationIntent(
+                    bypass=self._checked(fields, "bypass"),
+                    mix=float(fields.get("mix", "")),
+                )
+            )
+            if update.state.diagnostic is None:
+                self._run_comparison()
+            return
         if action == "load-synthetic":
             self._open_synthetic_reference()
             self._load_synthetic_cube()
@@ -173,6 +191,12 @@ class PrototypeApplication:
                 ProvisionalImageFormat.PPM_P6_RGB8,
             )
         )
+
+    def _run_comparison(self) -> None:
+        update = self._adapter.dispatch(RequestPreviewIntent())
+        job_id = update.state.submitted_job_id
+        if job_id is not None:
+            self._executor.run_to_terminal(job_id.value)
 
     def _load_synthetic_cube(self) -> None:
         self._adapter.dispatch(

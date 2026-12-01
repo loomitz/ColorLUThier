@@ -39,6 +39,13 @@ def create_server(
         raise ValueError("port must be an integer from 0 through 65535")
 
     class PrototypeRequestHandler(BaseHTTPRequestHandler):
+        def handle(self) -> None:
+            try:
+                super().handle()
+            except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+                # A browser may discard a speculative connection or an old response.
+                return
+
         def do_GET(self) -> None:
             if self.path != "/":
                 self.send_error(404)

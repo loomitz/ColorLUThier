@@ -39,6 +39,9 @@ def create_server(
         raise ValueError("port must be an integer from 0 through 65535")
 
     class PrototypeRequestHandler(BaseHTTPRequestHandler):
+        # Serve the next loopback connection if a browser preconnect stays idle.
+        timeout = 1.0
+
         def handle(self) -> None:
             try:
                 super().handle()

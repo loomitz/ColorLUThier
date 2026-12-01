@@ -72,6 +72,7 @@ def main() -> None:
         reference = Path(directory) / "patches.ppm"
         reference.write_bytes(b"P6\n2 2\n255\n" + bytes.fromhex("000000 ff0000 00ff00 0000ff"))
         with webdriver.Chrome(options=options, service=service) as browser:
+            browser.set_page_load_timeout(30)
             print(platform.system(), "Chrome", browser.capabilities["browserVersion"], flush=True)
             browser.get(app.url)
             verify_comparison(browser, reference)

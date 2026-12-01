@@ -13,6 +13,8 @@ from tempfile import TemporaryDirectory
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.common.by import By
+from selenium.webdriver.support import expected_conditions
+from selenium.webdriver.support.ui import WebDriverWait
 
 from internal_test_ui_e2e_support import PrototypeServerProcess
 
@@ -22,7 +24,9 @@ def verify_comparison(browser: webdriver.Chrome, reference: Path) -> None:
         return browser.find_element(By.CSS_SELECTOR, f'[data-testid="{form}"] [name="{name}"]')
 
     def submit(form: str) -> None:
-        browser.find_element(By.CSS_SELECTOR, f'[data-testid="{form}"] button').click()
+        button = browser.find_element(By.CSS_SELECTOR, f'[data-testid="{form}"] button')
+        button.click()
+        WebDriverWait(browser, 15).until(expected_conditions.staleness_of(button))
 
     field("reference-path-form", "reference-path").send_keys(str(reference))
     submit("reference-path-form")

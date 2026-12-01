@@ -43,6 +43,14 @@ jobs:
       - name: Run acceptance suite
         run: python -m unittest discover -s tests -v
 
+      - name: Install isolated browser test client
+        run: python -m pip install --disable-pip-version-check --target "${{ runner.temp }}/comparison-browser-tools" selenium==4.54.0
+
+      - name: Verify LUT comparison pixels in Chrome
+        env:
+          PYTHONPATH: ${{ runner.temp }}/comparison-browser-tools
+        run: python -B tests/browser_lut_comparison.py
+
       - name: Collect native provisional headless engine evidence
         run: python -B -m headless_engine_evidence collect --output-dir "${{ runner.temp }}/headless-engine-evidence"
 

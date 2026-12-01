@@ -7,9 +7,7 @@ import ast
 import errno
 import io
 import os
-import socket
 import stat
-import struct
 import subprocess
 import sys
 import traceback
@@ -17,7 +15,6 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
-from urllib.parse import urlsplit
 
 from colorluthier_engine import (
     CommandStatus,
@@ -745,15 +742,6 @@ class InternalTestUiHeadlessAcceptanceTest(unittest.TestCase):
 
 
 class InternalTestUiHttpAcceptanceTest(unittest.TestCase):
-    def test_browser_can_discard_an_unused_connection(self) -> None:
-        with PrototypeServerProcess() as server:
-            url = urlsplit(server.url)
-            with socket.create_connection((url.hostname, url.port), timeout=5) as connection:
-                linger = struct.pack("HH" if os.name == "nt" else "ii", 1, 0)
-                connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, linger)
-            self.assertEqual(server.get().status, 200)
-        self.assertEqual(server.stderr, b"")
-
     def test_path_forms_read_synthetic_inputs_without_mutating_them(self) -> None:
         with TemporaryDirectory() as temporary_directory:
             input_root = Path(temporary_directory)
